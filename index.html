@@ -139,6 +139,21 @@
       <button id="btnClearDemo" type="button" class="text-xs font-semibold text-indigo-700 hover:text-indigo-900 underline underline-offset-2">ล้างข้อมูลตัวอย่าง</button>
     </div>
 
+    <!-- Unsynced Local Data Protection Banner -->
+    <div id="syncConflictBanner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3.5 space-y-2.5">
+      <div class="flex items-start gap-2.5 text-xs sm:text-sm text-amber-900">
+        <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <div>
+          <p class="font-semibold">พบข้อมูลที่บันทึกไว้ในเครื่องนี้ (<span id="localRecordCountText">0</span> รายการ)</p>
+          <p class="text-xs text-amber-800 mt-0.5">ระบบหยุดดึงข้อมูลจากชีทไว้ชั่วคราวเพื่อไม่ให้ข้อมูลในเครื่องหาย เลือกว่าจะใช้ข้อมูลฝั่งไหนเป็นหลัก:</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnBannerPushLocal" type="button" class="px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition">ใช้เครื่องนี้เป็นหลัก (ล้างชีทเดิมแล้วอัปโหลดขึ้นชีท)</button>
+        <button id="btnBannerPullSheet" type="button" class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition">ดึงข้อมูลจากชีทมาแทน</button>
+      </div>
+    </div>
+
     <!-- TAB 1: HOME / DASHBOARD & PAYSLIP -->
     <section id="tab-dashboard" class="space-y-5 animate-fade-in">
       <!-- Hero Net Income Card (App-like) -->
@@ -506,7 +521,7 @@
             <div class="flex flex-wrap gap-2">
               <button id="btnSaveGasUrl" type="button" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition min-h-[44px]">บันทึกและเชื่อมต่อ</button>
               <button id="btnPushSettings" type="button" class="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition min-h-[44px]">อัปโหลดตั้งค่าขึ้นชีท</button>
-              <button id="btnPushAllRecords" type="button" class="py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-xl transition min-h-[44px]">อัปโหลดรายการในเครื่องขึ้นชีท</button>
+              <button id="btnPushAllRecords" type="button" class="py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-xl transition min-h-[44px]">ใช้เครื่องนี้เป็นหลัก (ล้างชีทเดิมและอัปโหลด)</button>
               <button id="btnPullFromSheet" type="button" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition min-h-[44px]">ดึงข้อมูลจากชีท</button>
             </div>
             <button id="btnCopyMobileLink" type="button" class="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2 min-h-[44px]">
@@ -955,15 +970,58 @@ function doPost(e) {
       return ok;
     }
 
-    async function pushAllRecordsToSheet(silent = false) {
+    function normalizeSheetDate(val) {
+      const str = String(val || '').trim();
+      if (!str) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      if (str.includes('T')) {
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+      }
+      return str.slice(0, 10);
+    }
+
+    function updateSyncConflictBanner() {
+      const banner = document.getElementById('syncConflictBanner');
+      if (!banner) return;
+      const hasUrl = (state.settings.gasUrl || '').trim().startsWith('https://script.google.com/');
+      const hasSyncedSnapshot = localStorage.getItem(STORAGE_KEY_LAST_SHEET_IDS) !== null;
+      const realRecords = state.records.filter(r => !String(r.id).startsWith('demo-'));
+      const show = hasUrl && !hasSyncedSnapshot && !state.isDemo && realRecords.length > 0;
+      banner.classList.toggle('hidden', !show);
+      const countEl = document.getElementById('localRecordCountText');
+      if (countEl) countEl.textContent = String(realRecords.length);
+    }
+
+    async function pushAllRecordsToSheet(silent = false, replaceSheet = true) {
       const url = (state.settings.gasUrl || '').trim();
       if (!url.startsWith('https://script.google.com/')) {
         if (!silent) showToast('กรุณาเชื่อมต่อ Google Sheets URL ก่อน', 'warning');
         return 0;
       }
       const realRecords = state.records.filter(r => !String(r.id).startsWith('demo-'));
+      if (!silent) showToast(`กำลังเตรียมล้างข้อมูลเดิมในชีทและอัปโหลด ${realRecords.length} รายการ...`, 'info');
+
+      if (replaceSheet) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.records)) {
+              const localIdSet = new Set(realRecords.map(r => String(r.id)));
+              for (const sr of data.records) {
+                if (!localIdSet.has(String(sr.id))) {
+                  await syncRecordToSheet('delete', { id: sr.id });
+                }
+              }
+            }
+          }
+        } catch (err) {}
+      }
+
       let uploaded = 0;
-      if (!silent) showToast(`กำลังอัปโหลด ${realRecords.length} รายการขึ้นชีท...`, 'info');
       for (const record of realRecords) {
         const ok = await syncRecordToSheet('upsert', { record });
         if (ok) uploaded++;
@@ -972,8 +1030,20 @@ function doPost(e) {
       try {
         localStorage.setItem(STORAGE_KEY_LAST_SHEET_IDS, JSON.stringify(realRecords.map(r => String(r.id))));
       } catch (err) {}
-      if (!silent) showToast(`อัปโหลดขึ้นชีทสำเร็จ ${uploaded}/${realRecords.length} รายการ (รวมตั้งค่า)`, 'success');
+      updateSyncConflictBanner();
+      if (!silent) showToast(`อัปโหลดข้อมูลจากเครื่องนี้เป็นหลักสำเร็จ ${uploaded}/${realRecords.length} รายการ (รวมตั้งค่า)`, 'success');
       return uploaded;
+    }
+
+    function confirmAndReplaceSheetFromLocal() {
+      const realCount = state.records.filter(r => !String(r.id).startsWith('demo-')).length;
+      showConfirmModal(
+        'ใช้ข้อมูลในเครื่องนี้เป็นหลัก',
+        `ระบบจะลบข้อมูลเดิมทั้งหมดใน Google Sheets แล้วอัปโหลดข้อมูลจากเครื่องนี้ (${realCount} รายการ + ตั้งค่าเงินเดือน) ขึ้นไปแทน ยืนยันหรือไม่?`,
+        async () => {
+          await pushAllRecordsToSheet(false, true);
+        }
+      );
     }
 
     async function pullRecordsFromSheet(silent = false) {
@@ -988,31 +1058,15 @@ function doPost(e) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && Array.isArray(data.records)) {
-          const sheetRecords = data.records.map(r => ({
+          state.records = data.records.map(r => ({
             ...r,
-            date: String(r.date).slice(0, 10),
+            date: normalizeSheetDate(r.date),
             breakMin: Number(r.breakMin) || 0,
             hours: Number(r.hours) || 0,
             multiplier: Number(r.multiplier) || 1.5,
             hourlyBase: Number(r.hourlyBase) || 0,
             pay: Number(r.pay) || 0
           }));
-
-          // Preserve unsynced local non-demo records if this device has never completed a sync
-          const hasSyncedSnapshot = localStorage.getItem(STORAGE_KEY_LAST_SHEET_IDS) !== null;
-          const sheetIdSet = new Set(sheetRecords.map(r => String(r.id)));
-          const localOnlyRecords = !hasSyncedSnapshot
-            ? state.records.filter(r => !String(r.id).startsWith('demo-') && !sheetIdSet.has(String(r.id)))
-            : [];
-
-          if (localOnlyRecords.length > 0) {
-            for (const rec of localOnlyRecords) {
-              await syncRecordToSheet('upsert', { record: rec });
-            }
-            state.records = [...localOnlyRecords, ...sheetRecords];
-          } else {
-            state.records = sheetRecords;
-          }
 
           try {
             localStorage.setItem(STORAGE_KEY_LAST_SHEET_IDS, JSON.stringify(state.records.map(r => String(r.id))));
@@ -1027,10 +1081,8 @@ function doPost(e) {
           state.isDemo = false;
           saveState();
           renderAll();
-          if (!silent) {
-            const extraMsg = localOnlyRecords.length > 0 ? ` และอัปโหลดจากเครื่อง ${localOnlyRecords.length} รายการ` : '';
-            showToast(`ซิงค์สำเร็จ! โหลดข้อมูล ${state.records.length} รายการ${extraMsg}`, 'success');
-          }
+          updateSyncConflictBanner();
+          if (!silent) showToast(`ซิงค์สำเร็จ! โหลดข้อมูล ${state.records.length} รายการ`, 'success');
         } else if (!silent) {
           showToast('รูปแบบข้อมูลจากชีทไม่ถูกต้อง', 'error');
         }
@@ -1441,8 +1493,13 @@ function doPost(e) {
         renderDurationPresets();
         renderFixedItemsList();
       };
+      updateSyncConflictBanner();
       if ((state.settings.gasUrl || '').startsWith('https://script.google.com/')) {
-        pullRecordsFromSheet(true);
+        const hasSyncedSnapshot = localStorage.getItem(STORAGE_KEY_LAST_SHEET_IDS) !== null;
+        const hasRealLocalRecords = !state.isDemo && state.records.some(r => !String(r.id).startsWith('demo-'));
+        if (!hasRealLocalRecords || hasSyncedSnapshot) {
+          pullRecordsFromSheet(true);
+        }
       }
 
       document.getElementById('btnAddFixedItem').addEventListener('click', () => {
@@ -1673,9 +1730,27 @@ function doPost(e) {
         updateSyncBadge();
         await pullRecordsFromSheet();
       });
+      function confirmPullFromSheet() {
+        const hasSyncedSnapshot = localStorage.getItem(STORAGE_KEY_LAST_SHEET_IDS) !== null;
+        const hasRealLocalRecords = !state.isDemo && state.records.some(r => !String(r.id).startsWith('demo-'));
+        if (hasRealLocalRecords && !hasSyncedSnapshot) {
+          showConfirmModal(
+            'ดึงข้อมูลจาก Google Sheets มาแทน',
+            'เครื่องนี้มีข้อมูลที่ยังไม่ได้อัปโหลด หากดึงจากชีท ข้อมูลในเครื่องจะถูกแทนที่ด้วยข้อมูลจาก Google Sheets ยืนยันหรือไม่?',
+            async () => {
+              await pullRecordsFromSheet(false);
+            }
+          );
+          return;
+        }
+        pullRecordsFromSheet(false);
+      }
+
       document.getElementById('btnPushSettings').addEventListener('click', () => pushSettingsToSheet(false));
-      document.getElementById('btnPushAllRecords').addEventListener('click', () => pushAllRecordsToSheet(false));
-      document.getElementById('btnPullFromSheet').addEventListener('click', () => pullRecordsFromSheet(false));
+      document.getElementById('btnPushAllRecords').addEventListener('click', confirmAndReplaceSheetFromLocal);
+      document.getElementById('btnBannerPushLocal').addEventListener('click', confirmAndReplaceSheetFromLocal);
+      document.getElementById('btnBannerPullSheet').addEventListener('click', confirmPullFromSheet);
+      document.getElementById('btnPullFromSheet').addEventListener('click', confirmPullFromSheet);
       document.getElementById('btnCopyMobileLink').addEventListener('click', async () => {
         const url = (state.settings.gasUrl || '').trim();
         if (!url.startsWith('https://script.google.com/')) {
@@ -1701,7 +1776,7 @@ function doPost(e) {
       });
       document.getElementById('btnQuickSync').addEventListener('click', () => {
         if ((state.settings.gasUrl || '').startsWith('https://script.google.com/')) {
-          pullRecordsFromSheet();
+          confirmPullFromSheet();
         } else {
           switchTab('setup');
           showToast('กรอก Web App URL เพื่อเชื่อมต่อ Google Sheets', 'info');
