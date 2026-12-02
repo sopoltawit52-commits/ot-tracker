@@ -506,6 +506,7 @@
             <div class="flex flex-wrap gap-2">
               <button id="btnSaveGasUrl" type="button" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition min-h-[44px]">บันทึกและเชื่อมต่อ</button>
               <button id="btnPushSettings" type="button" class="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition min-h-[44px]">อัปโหลดตั้งค่าขึ้นชีท</button>
+              <button id="btnPushAllRecords" type="button" class="py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-xl transition min-h-[44px]">อัปโหลดรายการในเครื่องขึ้นชีท</button>
               <button id="btnPullFromSheet" type="button" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition min-h-[44px]">ดึงข้อมูลจากชีท</button>
             </div>
             <button id="btnCopyMobileLink" type="button" class="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2 min-h-[44px]">
@@ -661,6 +662,7 @@ function doPost(e) {
     const STORAGE_KEY_RECORDS = 'ot_tracker_records_v1';
     const STORAGE_KEY_SETTINGS = 'ot_tracker_settings_v3';
     const STORAGE_KEY_DEMO = 'ot_tracker_is_demo_v1';
+    const STORAGE_KEY_LAST_SHEET_IDS = 'ot_tracker_last_sheet_ids_v1';
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzsAVnCuVDWTaabiiK4rewIPK05Xf6ZCfGN5WypBqNk5KnzA6Xi_DzaARhAkyr_-1u2FQ/exec';
 
     function getCurrentMonthStr() {
@@ -953,6 +955,27 @@ function doPost(e) {
       return ok;
     }
 
+    async function pushAllRecordsToSheet(silent = false) {
+      const url = (state.settings.gasUrl || '').trim();
+      if (!url.startsWith('https://script.google.com/')) {
+        if (!silent) showToast('กรุณาเชื่อมต่อ Google Sheets URL ก่อน', 'warning');
+        return 0;
+      }
+      const realRecords = state.records.filter(r => !String(r.id).startsWith('demo-'));
+      let uploaded = 0;
+      if (!silent) showToast(`กำลังอัปโหลด ${realRecords.length} รายการขึ้นชีท...`, 'info');
+      for (const record of realRecords) {
+        const ok = await syncRecordToSheet('upsert', { record });
+        if (ok) uploaded++;
+      }
+      await pushSettingsToSheet(true);
+      try {
+        localStorage.setItem(STORAGE_KEY_LAST_SHEET_IDS, JSON.stringify(realRecords.map(r => String(r.id))));
+      } catch (err) {}
+      if (!silent) showToast(`อัปโหลดขึ้นชีทสำเร็จ ${uploaded}/${realRecords.length} รายการ (รวมตั้งค่า)`, 'success');
+      return uploaded;
+    }
+
     async function pullRecordsFromSheet(silent = false) {
       const url = (state.settings.gasUrl || '').trim();
       if (!url.startsWith('https://script.google.com/')) {
@@ -965,7 +988,7 @@ function doPost(e) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && Array.isArray(data.records)) {
-          state.records = data.records.map(r => ({
+          const sheetRecords = data.records.map(r => ({
             ...r,
             date: String(r.date).slice(0, 10),
             breakMin: Number(r.breakMin) || 0,
@@ -974,6 +997,27 @@ function doPost(e) {
             hourlyBase: Number(r.hourlyBase) || 0,
             pay: Number(r.pay) || 0
           }));
+
+          // Preserve unsynced local non-demo records if this device has never completed a sync
+          const hasSyncedSnapshot = localStorage.getItem(STORAGE_KEY_LAST_SHEET_IDS) !== null;
+          const sheetIdSet = new Set(sheetRecords.map(r => String(r.id)));
+          const localOnlyRecords = !hasSyncedSnapshot
+            ? state.records.filter(r => !String(r.id).startsWith('demo-') && !sheetIdSet.has(String(r.id)))
+            : [];
+
+          if (localOnlyRecords.length > 0) {
+            for (const rec of localOnlyRecords) {
+              await syncRecordToSheet('upsert', { record: rec });
+            }
+            state.records = [...localOnlyRecords, ...sheetRecords];
+          } else {
+            state.records = sheetRecords;
+          }
+
+          try {
+            localStorage.setItem(STORAGE_KEY_LAST_SHEET_IDS, JSON.stringify(state.records.map(r => String(r.id))));
+          } catch (err) {}
+
           if (data.settings && typeof data.settings === 'object') {
             const currentGasUrl = state.settings.gasUrl;
             state.settings = { ...state.settings, ...data.settings, gasUrl: currentGasUrl };
@@ -983,7 +1027,10 @@ function doPost(e) {
           state.isDemo = false;
           saveState();
           renderAll();
-          if (!silent) showToast(`ซิงค์สำเร็จ! โหลดข้อมูล ${state.records.length} รายการ`, 'success');
+          if (!silent) {
+            const extraMsg = localOnlyRecords.length > 0 ? ` และอัปโหลดจากเครื่อง ${localOnlyRecords.length} รายการ` : '';
+            showToast(`ซิงค์สำเร็จ! โหลดข้อมูล ${state.records.length} รายการ${extraMsg}`, 'success');
+          }
         } else if (!silent) {
           showToast('รูปแบบข้อมูลจากชีทไม่ถูกต้อง', 'error');
         }
@@ -1627,6 +1674,7 @@ function doPost(e) {
         await pullRecordsFromSheet();
       });
       document.getElementById('btnPushSettings').addEventListener('click', () => pushSettingsToSheet(false));
+      document.getElementById('btnPushAllRecords').addEventListener('click', () => pushAllRecordsToSheet(false));
       document.getElementById('btnPullFromSheet').addEventListener('click', () => pullRecordsFromSheet(false));
       document.getElementById('btnCopyMobileLink').addEventListener('click', async () => {
         const url = (state.settings.gasUrl || '').trim();
