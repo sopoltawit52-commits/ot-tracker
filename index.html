@@ -661,6 +661,7 @@ function doPost(e) {
     const STORAGE_KEY_RECORDS = 'ot_tracker_records_v1';
     const STORAGE_KEY_SETTINGS = 'ot_tracker_settings_v3';
     const STORAGE_KEY_DEMO = 'ot_tracker_is_demo_v1';
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzsAVnCuVDWTaabiiK4rewIPK05Xf6ZCfGN5WypBqNk5KnzA6Xi_DzaARhAkyr_-1u2FQ/exec';
 
     function getCurrentMonthStr() {
       const now = new Date();
@@ -737,7 +738,7 @@ function doPost(e) {
         customFixedItems: [],
         pvdPercent: 0,
         otherDeduction: 0,
-        gasUrl: '',
+        gasUrl: DEFAULT_GAS_URL,
         customRates: [
           { value: '1.5', label: '1.5x — ล่วงเวลาวันทำงานปกติ' },
           { value: '1', label: '1.0x — ทำงานวันหยุด (รายเดือน)' },
@@ -766,6 +767,9 @@ function doPost(e) {
         const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS) || localStorage.getItem('ot_tracker_settings_v1');
         if (savedSettings) {
           state.settings = { ...state.settings, ...JSON.parse(savedSettings) };
+        }
+        if (!(state.settings.gasUrl || '').trim()) {
+          state.settings.gasUrl = DEFAULT_GAS_URL;
         }
         const savedDemo = localStorage.getItem(STORAGE_KEY_DEMO);
         state.isDemo = savedDemo === null ? true : JSON.parse(savedDemo);
