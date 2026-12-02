@@ -86,7 +86,10 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <input id="monthFilter" type="month" aria-label="เลือกเดือน" class="px-2.5 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div class="flex items-center gap-1.5">
+          <input id="monthFilter" type="month" aria-label="เลือกเดือน" class="px-2.5 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <span id="headerPeriodRange" class="hidden md:inline-flex items-center px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 whitespace-nowrap">รอบ 16 – 15</span>
+        </div>
         <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
           <span class="w-2 h-2 rounded-full bg-amber-500"></span>
           <span class="hidden sm:inline">Local</span>
@@ -160,7 +163,7 @@
       <div class="bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 rounded-3xl p-5 sm:p-6 text-white shadow-lg">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p class="text-xs sm:text-sm text-indigo-100 font-medium">ประมาณการรายรับสุทธิ (เดือนที่เลือก)</p>
+            <p id="kpiPeriodTitle" class="text-xs sm:text-sm text-indigo-100 font-medium">ประมาณการรายรับสุทธิ (รอบที่เลือก)</p>
             <p id="kpiNetIncome" class="text-3xl sm:text-4xl font-bold tracking-tight mt-1">฿0.00</p>
             <p id="kpiIncomeSubtext" class="text-xs text-indigo-100/90 mt-1.5">รายรับรวม ฿0.00 • หัก ฿0.00</p>
           </div>
@@ -176,7 +179,7 @@
             <p id="kpiTotalHours" class="text-base sm:text-lg font-bold mt-0.5">0.00 ชม.</p>
           </div>
           <div>
-            <p class="text-[11px] sm:text-xs text-indigo-100">ค่า OT เดือนนี้</p>
+            <p class="text-[11px] sm:text-xs text-indigo-100">ค่า OT รอบนี้</p>
             <p id="kpiTotalPay" class="text-base sm:text-lg font-bold text-emerald-300 mt-0.5">฿0.00</p>
           </div>
           <div>
@@ -191,10 +194,13 @@
         <!-- Personal Payslip Breakdown -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-              <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
-              <span>สรุปสลิปเงินเดือนส่วนตัว</span>
-            </h2>
+            <div>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
+                <span>สรุปสลิปเงินเดือนส่วนตัว</span>
+              </h2>
+              <p id="slipPeriodSubtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+            </div>
             <button id="btnGoToSalarySettings" type="button" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">แก้ไขตัวเลข</button>
           </div>
 
@@ -258,7 +264,7 @@
       <!-- Recent OT List -->
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">รายการ OT ล่าสุดเดือนนี้</h2>
+          <h2 id="recentListTitle" class="text-sm sm:text-base font-bold text-slate-900">รายการ OT ล่าสุดรอบนี้</h2>
           <button id="btnExportCsvQuick" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             <span>CSV</span>
@@ -419,6 +425,29 @@
               <div>
                 <label for="workHours" class="block text-xs font-medium text-slate-700 mb-1">ชม./วัน</label>
                 <input id="workHours" type="number" min="1" max="24" value="8" class="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 space-y-2.5">
+              <div class="flex items-center justify-between bg-indigo-50/70 p-3 rounded-xl border border-indigo-100">
+                <div>
+                  <p class="text-sm font-medium text-slate-900">ตัดรอบเงินเดือนตามวันที่กำหนด</p>
+                  <p id="cutoffPreviewText" class="text-xs text-indigo-700 mt-0.5">ตัดรอบวันที่ 16 – 15 ของเดือนถัดไป</p>
+                </div>
+                <input id="cutoffEnabled" type="checkbox" checked class="w-5 h-5 accent-indigo-600 rounded cursor-pointer" />
+              </div>
+              <div id="cutoffOptionsRow" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label for="cutoffStartDay" class="block text-xs text-slate-600 mb-1">วันเริ่มรอบ (วันที่)</label>
+                  <input id="cutoffStartDay" type="number" min="1" max="28" value="16" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="cutoffMonthAnchor" class="block text-xs text-slate-600 mb-1">เดือนที่เลือกหมายถึง</label>
+                  <select id="cutoffMonthAnchor" class="w-full px-2.5 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="end_month">เดือนที่จ่าย/จบงวด (เช่น ธ.ค. = 16 พ.ย. – 15 ธ.ค.)</option>
+                    <option value="start_month">เดือนที่เริ่มงวด (เช่น พ.ย. = 16 พ.ย. – 15 ธ.ค.)</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -690,6 +719,66 @@ function doPost(e) {
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     }
 
+    const THAI_SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+    function shiftMonthStr(ymStr, deltaMonths) {
+      const [y, m] = ymStr.split('-').map(Number);
+      const d = new Date(y, m - 1 + deltaMonths, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function formatThaiShortDate(isoDate, includeYear = true) {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const mName = THAI_SHORT_MONTHS[m - 1] || m;
+      return includeYear ? `${d} ${mName} ${y}` : `${d} ${mName}`;
+    }
+
+    function getCurrentPeriodMonthStr() {
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const enabled = state.settings.cutoffEnabled !== false;
+      const startDay = Math.min(28, Math.max(1, Number(state.settings.cutoffStartDay) || 16));
+      if (!enabled || startDay === 1) return ym;
+      const anchor = state.settings.cutoffMonthAnchor || 'end_month';
+      if (anchor === 'end_month') {
+        return now.getDate() >= startDay ? shiftMonthStr(ym, 1) : ym;
+      }
+      return now.getDate() >= startDay ? ym : shiftMonthStr(ym, -1);
+    }
+
+    function getPeriodRange(monthStr) {
+      if (!monthStr) return null;
+      const enabled = state.settings.cutoffEnabled !== false;
+      const startDay = Math.min(28, Math.max(1, Number(state.settings.cutoffStartDay) || 16));
+      let startDate, endDate;
+      if (!enabled || startDay === 1) {
+        const [y, m] = monthStr.split('-').map(Number);
+        const lastDay = new Date(y, m, 0).getDate();
+        startDate = `${monthStr}-01`;
+        endDate = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
+      } else {
+        const endDay = startDay - 1;
+        const anchor = state.settings.cutoffMonthAnchor || 'end_month';
+        const startYm = anchor === 'start_month' ? monthStr : shiftMonthStr(monthStr, -1);
+        const endYm = anchor === 'start_month' ? shiftMonthStr(monthStr, 1) : monthStr;
+        startDate = `${startYm}-${String(startDay).padStart(2, '0')}`;
+        endDate = `${endYm}-${String(endDay).padStart(2, '0')}`;
+      }
+      const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+      const label = `${formatThaiShortDate(startDate, !sameYear)} – ${formatThaiShortDate(endDate, true)}`;
+      const shortLabel = `${formatThaiShortDate(startDate, false)} – ${formatThaiShortDate(endDate, false)}`;
+      return { startDate, endDate, label, shortLabel };
+    }
+
+    function filterRecordsByPeriod(records, monthStr) {
+      const range = getPeriodRange(monthStr);
+      if (!range) return records;
+      return records.filter(r => {
+        const d = String(r.date || '').slice(0, 10);
+        return d >= range.startDate && d <= range.endDate;
+      });
+    }
+
     function createDemoRecords() {
       const m = getCurrentMonthStr();
       return [
@@ -746,6 +835,9 @@ function doPost(e) {
         baseSalary: 16400,
         workDays: 30,
         workHours: 8,
+        cutoffEnabled: true,
+        cutoffStartDay: 16,
+        cutoffMonthAnchor: 'end_month',
         allowancePosition: 2000,
         allowanceDiligence: 0,
         allowanceOther: 0,
@@ -947,6 +1039,9 @@ function doPost(e) {
       document.getElementById('baseSalary').value = state.settings.baseSalary;
       document.getElementById('workDays').value = state.settings.workDays;
       document.getElementById('workHours').value = state.settings.workHours;
+      document.getElementById('cutoffEnabled').checked = state.settings.cutoffEnabled !== false;
+      document.getElementById('cutoffStartDay').value = Number(state.settings.cutoffStartDay) || 16;
+      document.getElementById('cutoffMonthAnchor').value = state.settings.cutoffMonthAnchor || 'end_month';
       document.getElementById('allowancePosition').value = state.settings.allowancePosition;
       document.getElementById('allowanceDiligence').value = state.settings.allowanceDiligence;
       document.getElementById('allowanceOther').value = state.settings.allowanceOther;
@@ -1076,6 +1171,11 @@ function doPost(e) {
             const currentGasUrl = state.settings.gasUrl;
             state.settings = { ...state.settings, ...data.settings, gasUrl: currentGasUrl };
             applySettingsToInputs();
+            if (!state.hasManualMonthChange) {
+              state.selectedMonth = getCurrentPeriodMonthStr();
+              const mf = document.getElementById('monthFilter');
+              if (mf) mf.value = state.selectedMonth;
+            }
             if (typeof window._refreshCustomLists === 'function') window._refreshCustomLists();
           }
           state.isDemo = false;
@@ -1209,9 +1309,26 @@ function doPost(e) {
       });
     }
 
+    function updateCutoffPreview() {
+      const enabled = state.settings.cutoffEnabled !== false;
+      const startDay = Math.min(28, Math.max(1, Number(state.settings.cutoffStartDay) || 16));
+      const previewEl = document.getElementById('cutoffPreviewText');
+      const optsRow = document.getElementById('cutoffOptionsRow');
+      if (previewEl) {
+        previewEl.textContent = (!enabled || startDay === 1)
+          ? 'นับเต็มเดือนปฏิทิน (วันที่ 1 – สิ้นเดือน)'
+          : `ตัดรอบวันที่ ${startDay} – ${startDay - 1} ของเดือนถัดไป`;
+      }
+      if (optsRow) {
+        optsRow.classList.toggle('opacity-50', !enabled);
+        optsRow.classList.toggle('pointer-events-none', !enabled);
+      }
+    }
+
     function renderAll() {
       const sorted = [...state.records].sort((a, b) => b.date.localeCompare(a.date) || b.start.localeCompare(a.start));
-      const monthRecords = sorted.filter(r => !state.selectedMonth || r.date.startsWith(state.selectedMonth));
+      const periodRange = getPeriodRange(state.selectedMonth);
+      const monthRecords = filterRecordsByPeriod(sorted, state.selectedMonth);
 
       const totalHours = monthRecords.reduce((s, r) => s + (Number(r.hours) || 0), 0);
       const totalOtPay = monthRecords.reduce((s, r) => s + (Number(r.pay) || 0), 0);
@@ -1252,7 +1369,13 @@ function doPost(e) {
       `).join('');
 
       // Header & Hero
-      document.getElementById('headerUserSubtitle').textContent = `${state.settings.profileName || 'บัญชีส่วนตัว'} • Google Sheets`;
+      const periodText = periodRange ? `รอบ ${periodRange.label}` : 'ทั้งหมด';
+      document.getElementById('headerUserSubtitle').textContent = `${state.settings.profileName || 'บัญชีส่วนตัว'} • ${periodRange ? periodRange.shortLabel : 'Google Sheets'}`;
+      document.getElementById('headerPeriodRange').textContent = periodRange ? `รอบ ${periodRange.shortLabel}` : 'ทั้งหมด';
+      document.getElementById('kpiPeriodTitle').textContent = `ประมาณการรายรับสุทธิ (${periodText})`;
+      document.getElementById('slipPeriodSubtitle').textContent = periodText;
+      document.getElementById('recentListTitle').textContent = `รายการ OT ล่าสุด (${periodText})`;
+      updateCutoffPreview();
       document.getElementById('kpiNetIncome').textContent = formatCurrency(netIncome);
       document.getElementById('kpiIncomeSubtext').textContent = `รายรับรวม ${formatCurrency(grossIncome)} • หัก ${formatCurrency(totalDeductions)}`;
       document.getElementById('kpiTotalHours').textContent = `${totalHours.toFixed(2)} ชม.`;
@@ -1364,6 +1487,7 @@ function doPost(e) {
 
     document.addEventListener('DOMContentLoaded', () => {
       loadState();
+      state.selectedMonth = getCurrentPeriodMonthStr();
 
       document.getElementById('gasCodeBlock').textContent = GAS_CODE;
       document.getElementById('otDate').value = getTodayStr();
@@ -1395,6 +1519,7 @@ function doPost(e) {
 
       // Month filter
       document.getElementById('monthFilter').addEventListener('change', (e) => {
+        state.hasManualMonthChange = true;
         state.selectedMonth = e.target.value;
         renderAll();
       });
@@ -1614,12 +1739,18 @@ function doPost(e) {
       // Live Salary & Deduction settings
       const settingInputs = [
         'profileName', 'defaultStartTime', 'baseSalary', 'workDays', 'workHours',
+        'cutoffEnabled', 'cutoffStartDay', 'cutoffMonthAnchor',
         'allowancePosition', 'allowanceDiligence', 'allowanceOther',
         'ssoEnabled', 'ssoIncludePosition', 'ssoMax', 'pvdPercent', 'otherDeduction'
       ];
       settingInputs.forEach(id => {
         const el = document.getElementById(id);
-        el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        const evt = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input';
+        el.addEventListener(evt, () => {
+          const prevAnchor = state.settings.cutoffMonthAnchor;
+          const prevCutoffEnabled = state.settings.cutoffEnabled;
+          const prevCutoffStartDay = state.settings.cutoffStartDay;
+
           state.settings.profileName = document.getElementById('profileName').value.trim() || 'บัญชีส่วนตัว';
           state.settings.defaultStartTime = document.getElementById('defaultStartTime').value || '17:30';
           if (!document.getElementById('editRecordId').value) {
@@ -1628,6 +1759,9 @@ function doPost(e) {
           state.settings.baseSalary = Number(document.getElementById('baseSalary').value) || 0;
           state.settings.workDays = Number(document.getElementById('workDays').value) || 30;
           state.settings.workHours = Number(document.getElementById('workHours').value) || 8;
+          state.settings.cutoffEnabled = document.getElementById('cutoffEnabled').checked;
+          state.settings.cutoffStartDay = Math.min(28, Math.max(1, Number(document.getElementById('cutoffStartDay').value) || 16));
+          state.settings.cutoffMonthAnchor = document.getElementById('cutoffMonthAnchor').value || 'end_month';
           state.settings.allowancePosition = Number(document.getElementById('allowancePosition').value) || 0;
           state.settings.allowanceDiligence = Number(document.getElementById('allowanceDiligence').value) || 0;
           state.settings.allowanceOther = Number(document.getElementById('allowanceOther').value) || 0;
@@ -1636,6 +1770,15 @@ function doPost(e) {
           state.settings.ssoMax = Number(document.getElementById('ssoMax').value) || 0;
           state.settings.pvdPercent = Number(document.getElementById('pvdPercent').value) || 0;
           state.settings.otherDeduction = Number(document.getElementById('otherDeduction').value) || 0;
+
+          if (!state.hasManualMonthChange && (
+            prevAnchor !== state.settings.cutoffMonthAnchor ||
+            prevCutoffEnabled !== state.settings.cutoffEnabled ||
+            prevCutoffStartDay !== state.settings.cutoffStartDay
+          )) {
+            state.selectedMonth = getCurrentPeriodMonthStr();
+            document.getElementById('monthFilter').value = state.selectedMonth;
+          }
           saveState();
           renderAll();
         });
@@ -1718,7 +1861,7 @@ function doPost(e) {
       document.getElementById('searchInput').addEventListener('input', renderAll);
       document.getElementById('typeFilter').addEventListener('change', renderAll);
       document.getElementById('btnExportCsvQuick').addEventListener('click', () => {
-        const monthRecords = state.records.filter(r => !state.selectedMonth || r.date.startsWith(state.selectedMonth));
+        const monthRecords = filterRecordsByPeriod(state.records, state.selectedMonth);
         exportCsv(monthRecords);
       });
       document.getElementById('btnExportCsvFull').addEventListener('click', () => exportCsv(state.records));
